@@ -188,9 +188,14 @@ dialog h3{font:600 20px var(--display);margin:0 0 14px}
 .mrow{display:grid;grid-template-columns:76px 1fr auto;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:14px}
 .mrow:first-child{border-top:0}
 .mrow .bar{margin:0}
+body.gated nav.tabs,body.gated .hdr-r{display:none}
+.auth{max-width:420px;margin:8px auto 0}
+.auth .flow{padding:18px}
+.autherr{margin:0 0 12px;font-size:14px;color:var(--danger);font-weight:600}
+.authinfo{margin:0 0 12px;font-size:14px;color:var(--accent);font-weight:600}
 .secrow{border-top:1px solid var(--line);margin:16px 0 0;padding-top:14px}
 </style>
-<meta name="bayad-version" content="2.5">
+<meta name="bayad-version" content="2.6">
 <meta name="theme-color" content="#2F6B4A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -202,7 +207,7 @@ dialog h3{font:600 20px var(--display);margin:0 0 14px}
 </head>
 <body>
 <div class="wrap">
-  <header class="top"><h1><span aria-hidden="true" style="font-size:.9em;margin-right:6px">🐷</span>Bayad<span class="ver" id="ver">v2.5</span></h1><div class="hdr-r"><span class="sync" id="sync">Saved on this phone</span><button class="btn small ghost" data-act="backup">Backup</button></div></header>
+  <header class="top"><h1><span aria-hidden="true" style="font-size:.9em;margin-right:6px">🐷</span>Bayad<span class="ver" id="ver">v2.6</span></h1><div class="hdr-r"><span class="sync" id="sync">Saved on this phone</span><button class="btn small ghost" data-act="backup">Backup</button></div></header>
   <main id="main"></main>
 </div>
 <nav class="tabs" aria-label="Sections"><div class="in">
@@ -436,7 +441,7 @@ function salarySheet(start, prompted){
   if (prompted) $("#notYet").onclick = () => { $("#sheet").close(); toast("I'll ask again later"); };
 }
 function maybePromptPay(){
-  if (!S.salary || $("#sheet").open) return;
+  if (gate !== "ok" || !S.salary || $("#sheet").open) return;
   const {t, p} = currentCutoff();
   if (p.start > t) return;
   const f = cutoffCalc(p, S.trackFrom <= t);
@@ -980,6 +985,8 @@ function viewWork(){
 }
 
 function render(){
+  document.body.classList.toggle("gated", gate !== "ok");
+  if (gate !== "ok"){ $("#main").innerHTML = viewGate(); wireGate(); return; }
   const v = {home:viewHome, exp:viewExp, bills:viewBills, money:viewMoney, owed:viewOwed, work:viewWork}[tab];
   $("#main").innerHTML = v();
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-current", b.dataset.v===tab?"page":"false"));
@@ -1269,7 +1276,7 @@ function toast(msg, action){
 /* ---------- persistence: account (private to you) with device fallback ---------- */
 let docRef = null, saving = false, dirty = false, saveT = null;
 function setSync(mode){ $("#sync").textContent = {cloud:"Synced to your account", cloud2:"Synced", saving:"Saving…", offline:"Offline, will sync", err:"Sync failed, will retry"}[mode] || "Saved on this phone"; }
-function saveLocal(){ try { localStorage.setItem("bayad-state", JSON.stringify(S)); } catch(e){} }
+function saveLocal(){ ls.set(uidKey("bayad-state"), JSON.stringify(S)); }
 function commit(){ render(); saveLocal(); sbMark(); if (docRef){ dirty = true; setSync("saving"); clearTimeout(saveT); saveT = setTimeout(flush, 700); } }
 async function flush(){
   if (!docRef) return;
@@ -1302,34 +1309,91 @@ async function initCloud(){
   } catch(e){ setSync("device"); }
 }
 
-/* ---------- cloud sync (Supabase), for the installed app ---------- */
-const SB_URL_DEFAULT = "https://sxzmoahmdgvppctdzqzb.supabase.co";
-const SB_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
-let sb = null, sbUser = null, sbBusy = false, sbTimer = null;
-const sbCfg = () => { try { return JSON.parse(localStorage.getItem("bayad-sb")||"null"); } catch(e){ return null; } };
-const sbMeta = () => { try { return JSON.parse(localStorage.getItem("bayad-sbmeta")||"{}"); } catch(e){ return {}; } };
-const setSbMeta = m => { try { localStorage.setItem("bayad-sbmeta", JSON.stringify(m)); } catch(e){} };
-function sbOn(){ return !!(sb && sbUser); }
+/* ---------- accounts & cloud sync (Supabase), for the installed app ---------- */
+const SB_URL = "https://sxzmoahmdgvppctdzqzb.supabase.co";
+const SB_KEY = "sb_publishable_FbdUFcEgMTAbpBt_blrfgw_GNIXxoSU"; // publishable key: safe in a public app, data is guarded by row-level security
+const SB_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js";
+const GATED = !window.claude; // the Claude preview is private to its owner, so it skips sign-in
+let gate = GATED ? "loading" : "ok", gateMsg = "", gateInfo = false, authMode = "in", authEmail = "";
+let sb = null, sbUser = null, sbApproved = false, sbAdmin = false, sbBusy = false, sbTimer = null;
+const ls = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k, v); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+const lsJSON = k => { try { return JSON.parse(ls.get(k) || "null"); } catch(e){ return null; } };
+const uidKey = k => sbUser ? k + ":" + sbUser.id : k;
+const sbMeta = () => lsJSON(uidKey("bayad-sbmeta")) || {};
+const setSbMeta = m => ls.set(uidKey("bayad-sbmeta"), JSON.stringify(m));
+function sbOn(){ return !!(sb && sbUser && sbApproved); }
+const appUrl = () => location.origin + location.pathname;
 function loadSbLib(){
   return new Promise((res, rej) => {
     if (window.supabase && window.supabase.createClient) return res();
     const s = document.createElement("script"); s.src = SB_JS; s.onload = () => res(); s.onerror = () => rej(new Error("load")); document.head.appendChild(s);
   });
 }
-function sbClient(url, key){ return window.supabase.createClient(url, key, {auth:{persistSession:true, autoRefreshToken:true, storageKey:"bayad-sb-auth"}}); }
 function sbMark(){
-  const c = sbCfg(); if (!c || c.off) return;
+  if (!(sbUser && sbApproved)) return;
   const m = sbMeta(); m.dirty = true; m.localAt = new Date().toISOString(); setSbMeta(m);
   if (sbOn()){ clearTimeout(sbTimer); sbTimer = setTimeout(sbSync, 1500); }
 }
-async function sbInit(){
-  if (window.claude) return; // the Claude preview keeps its own account sync
-  const cfg = sbCfg(); if (!cfg || !cfg.url || !cfg.key || cfg.off) return;
-  try { await loadSbLib(); } catch(e){ setSync("offline"); return; }
-  sb = sbClient(cfg.url, cfg.key);
-  try { const { data } = await sb.auth.getSession(); sbUser = data && data.session ? data.session.user : null; } catch(e){ sbUser = null; }
+// This phone's copy for the signed-in person. Data saved before accounts existed moves to the first person who signs in here.
+function loadUserData(){
+  let raw = ls.get("bayad-state:" + sbUser.id);
+  if (!raw){
+    const legacy = ls.get("bayad-state");
+    if (legacy){
+      raw = legacy; ls.set("bayad-state:" + sbUser.id, legacy); ls.del("bayad-state");
+      const lm = ls.get("bayad-sbmeta"); if (lm){ ls.set("bayad-sbmeta:" + sbUser.id, lm); ls.del("bayad-sbmeta"); }
+    }
+  }
+  try { S = normalize(raw ? JSON.parse(raw) : {}); } catch(e){ S = normalize({}); }
+  expCut = null; tab = "home";
+}
+async function checkAccess(){
+  const { data, error } = await sb.from("bayad_users").select("approved,is_admin").eq("user_id", sbUser.id).maybeSingle();
+  if (error) throw error;
+  if (data) return data;
+  const r = await sb.from("bayad_users").insert({user_id: sbUser.id, email: sbUser.email});
+  if (r.error) throw r.error;
+  return {approved:false, is_admin:false};
+}
+function offlineEntry(){
+  const last = lsJSON("bayad-lastuser"), acc = last ? lsJSON("bayad-access:" + last.id) : null;
+  if (!(last && acc && acc.approved)) return false;
+  sbUser = last; sbApproved = true; sbAdmin = !!acc.is_admin; loadUserData(); gate = "ok"; setSync("offline"); render();
+  return true;
+}
+async function enter(user){
+  sbUser = {id: user.id, email: user.email};
+  loadUserData();
+  let acc = null;
+  try { acc = await checkAccess(); ls.set("bayad-access:" + user.id, JSON.stringify(acc)); }
+  catch(e){
+    acc = lsJSON("bayad-access:" + user.id);
+    if (!acc){ gate = "error"; gateMsg = "Couldn't check your account. Check your internet and try again."; render(); return; }
+  }
+  sbApproved = !!acc.approved; sbAdmin = !!acc.is_admin;
+  ls.set("bayad-lastuser", JSON.stringify(sbUser));
+  gate = sbApproved ? "ok" : "pending"; gateMsg = "";
   render();
-  if (sbUser) sbSync();
+  if (sbApproved){ sbSync(); setTimeout(maybePromptPay, 800); }
+}
+async function sbInit(){
+  if (!GATED) return;
+  try { await loadSbLib(); }
+  catch(e){ if (!offlineEntry()){ gate = "error"; gateMsg = "Connect to the internet to sign in."; render(); } return; }
+  if (!sb){
+    sb = window.supabase.createClient(SB_URL, SB_KEY, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:true, storageKey:"bayad-sb-auth"}});
+    sb.auth.onAuthStateChange(ev => { if (ev === "PASSWORD_RECOVERY"){ gate = "reset"; gateMsg = ""; render(); } });
+  }
+  let session = null;
+  try { const { data } = await sb.auth.getSession(); session = data && data.session; } catch(e){}
+  if (gate === "reset") return;
+  if (session) await enter(session.user);
+  else if (!navigator.onLine && offlineEntry()) return;
+  else { gate = "signin"; render(); }
 }
 async function sbPush(){
   const startLocal = sbMeta().localAt || null;
@@ -1353,11 +1417,11 @@ async function sbSync(){
       else if (!meta.dirty) useRemote = true;
       else useRemote = new Date(row.updated_at) > new Date(meta.localAt || 0);
       if (useRemote){
-        try { localStorage.setItem("bayad-before-sync", JSON.stringify(S)); } catch(e){}
+        ls.set(uidKey("bayad-before-sync"), JSON.stringify(S));
         S = normalize(row.data); saveLocal(); render();
         setSbMeta({...meta, remoteAt: row.updated_at, dirty:false, lastSync: new Date().toISOString()});
       } else {
-        try { localStorage.setItem("bayad-before-sync", JSON.stringify(row.data)); } catch(e){}
+        ls.set(uidKey("bayad-before-sync"), JSON.stringify(row.data));
         await sbPush();
       }
     }
@@ -1366,57 +1430,132 @@ async function sbSync(){
   sbBusy = false;
   if (sbMeta().dirty){ clearTimeout(sbTimer); sbTimer = setTimeout(sbSync, 4000); }
 }
+function friendly(err){
+  const m = (err && err.message) || "";
+  if (/invalid login/i.test(m)) return "Wrong email or password.";
+  if (/not confirmed/i.test(m)) return "Confirm your email first (check your inbox), then sign in.";
+  if (/already registered|already been registered/i.test(m)) return "That email is already registered. Sign in instead.";
+  if (/signups? not allowed|signup.*disabled/i.test(m)) return "Registration is closed right now.";
+  if (/rate limit|too many/i.test(m)) return "Too many tries. Wait a minute and try again.";
+  return m || "Something went wrong. Try again.";
+}
+function viewGate(){
+  const logo = `<div style="text-align:center;margin:18px 0 16px"><div style="font-size:46px;line-height:1" aria-hidden="true">🐷</div><h2 style="margin:8px 0 4px;font-size:28px">Bayad</h2><p class="sub" style="margin:0">Expenses, bills and paydays in one place</p></div>`;
+  const note = gateMsg ? `<p class="${gateInfo?"authinfo":"autherr"}" role="alert">${esc(gateMsg)}</p>` : "";
+  if (gate === "loading") return `<div class="auth">${logo}<p class="sub" style="text-align:center">Checking your account…</p></div>`;
+  if (gate === "error") return `<div class="auth">${logo}<div class="flow"><p style="margin:0 0 12px">${esc(gateMsg)}</p><button class="btn primary" type="button" id="gRetry">Try again</button></div></div>`;
+  if (gate === "pending") return `<div class="auth">${logo}<div class="flow"><b>Waiting for approval</b><p class="sub" style="margin:6px 0 14px">You're registered as ${esc(sbUser.email)}. The owner of this app has to approve your account before you can use it. Check back later.</p><div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="gCheck">Check again</button><button class="btn ghost" type="button" id="gOut">Sign out</button></div></div></div>`;
+  if (gate === "reset") return `<div class="auth">${logo}<div class="flow"><b>Set a new password</b><form id="resetForm" novalidate style="margin-top:12px">${note}
+      ${field("New password", `<input id="auNew" type="password" autocomplete="new-password" minlength="6" required>`)}
+      <button class="btn primary" type="submit" style="width:100%">Save password</button></form></div></div>`;
+  const reg = authMode === "up";
+  return `<div class="auth">${logo}<div class="flow">
+    <div style="display:flex;justify-content:center;margin-bottom:14px"><div class="toggle" role="group" aria-label="Account"><button type="button" data-auth="in" aria-pressed="${!reg}">Sign in</button><button type="button" data-auth="up" aria-pressed="${reg}">Register</button></div></div>
+    <form id="authForm" novalidate>${note}
+      ${field("Email", `<input id="auEmail" type="email" autocomplete="username" required value="${esc(authEmail)}">`)}
+      ${field("Password", `<input id="auPw" type="password" autocomplete="${reg?"new-password":"current-password"}" minlength="6" required>`)}
+      ${reg ? field("Confirm password", `<input id="auPw2" type="password" autocomplete="new-password" minlength="6" required>`) : ""}
+      <button class="btn primary" type="submit" style="width:100%">${reg?"Register":"Sign in"}</button>
+      ${reg ? `<p class="hint" style="margin:12px 0 0">New accounts need the owner's approval before they can be used.</p>`
+            : `<p style="margin:12px 0 0;text-align:center"><button type="button" class="btn small ghost" id="auForgot">Forgot password?</button></p>`}
+    </form></div></div>`;
+}
+function gateNote(msg, info){ gateMsg = msg; gateInfo = !!info; render(); }
+async function doAuth(){
+  const email = $("#auEmail").value.trim(), pw = $("#auPw").value, pw2 = $("#auPw2") ? $("#auPw2").value : pw;
+  authEmail = email;
+  if (!/^\S+@\S+\.\S+$/.test(email)) return gateNote("Enter a valid email.");
+  if (pw.length < 6) return gateNote("Password needs at least 6 characters.");
+  if (pw !== pw2) return gateNote("The passwords don't match.");
+  if (!sb) return gateNote("Can't reach the server. Check your internet.");
+  const btn = $("#authForm button[type=submit]"); if (btn){ btn.disabled = true; btn.textContent = "Please wait…"; }
+  try {
+    const r = authMode === "up"
+      ? await sb.auth.signUp({email, password: pw, options:{emailRedirectTo: appUrl()}})
+      : await sb.auth.signInWithPassword({email, password: pw});
+    if (r.error) return gateNote(friendly(r.error));
+    if (!r.data.session){ authMode = "in"; return gateNote("Almost done. Open the confirmation email sent to " + email + ", then sign in here.", true); }
+    gateMsg = ""; await enter(r.data.session.user);
+  } catch(e){ gateNote("Can't reach the server. Check your internet."); }
+}
+async function signOut(){
+  try { if (sb) await sb.auth.signOut({scope:"local"}); } catch(e){}
+  sbUser = null; sbApproved = false; sbAdmin = false; S = normalize({}); ls.del("bayad-lastuser");
+  gate = "signin"; gateMsg = ""; authMode = "in"; setSync("device");
+  if ($("#sheet").open) $("#sheet").close();
+  render();
+}
+function wireGate(){
+  document.querySelectorAll("[data-auth]").forEach(b => b.onclick = () => { authMode = b.dataset.auth; gateMsg = ""; render(); });
+  const f = $("#authForm"); if (f) f.onsubmit = e => { e.preventDefault(); doAuth(); };
+  const fg = $("#auForgot"); if (fg) fg.onclick = async () => {
+    const email = $("#auEmail").value.trim(); authEmail = email;
+    if (!/^\S+@\S+\.\S+$/.test(email)) return gateNote("Type your email above first, then tap Forgot password.");
+    if (!sb) return gateNote("Can't reach the server. Check your internet.");
+    const r = await sb.auth.resetPasswordForEmail(email, {redirectTo: appUrl()});
+    gateNote(r.error ? friendly(r.error) : "If that email is registered, a reset link is on its way. Open it on this phone.", !r.error);
+  };
+  const rf = $("#resetForm"); if (rf) rf.onsubmit = async e => {
+    e.preventDefault();
+    const pw = $("#auNew").value; if (pw.length < 6) return gateNote("Password needs at least 6 characters.");
+    const r = await sb.auth.updateUser({password: pw});
+    if (r.error) return gateNote(friendly(r.error));
+    try { history.replaceState(null, "", appUrl()); } catch(_){}
+    gate = "loading"; gateMsg = ""; render();
+    const { data } = await sb.auth.getSession(); if (data && data.session) await enter(data.session.user); else { gate = "signin"; render(); }
+  };
+  const rt = $("#gRetry"); if (rt) rt.onclick = () => { gate = "loading"; render(); sbInit(); };
+  const ck = $("#gCheck"); if (ck) ck.onclick = () => { gate = "loading"; render(); enter(sbUser); };
+  const out = $("#gOut"); if (out) out.onclick = () => signOut();
+}
 function sbPanel(){
-  if (window.claude) return `<b>Cloud sync</b><p class="hint" style="margin:4px 0 0">In this preview your data already saves to your Claude account. Cloud sync is for the app on your home screen.</p>`;
-  if (sbOn()){
-    const ls = sbMeta().lastSync;
-    return `<b>Cloud sync is on</b><p class="hint" style="margin:4px 0 10px">Signed in as ${esc(sbUser.email||"")}. ${ls?"Last synced "+new Date(ls).toLocaleString("en-PH",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+".":""} Changes upload by themselves when you're online.</p>
-      <div class="actions" style="margin-top:0"><button type="button" class="btn" id="sbNow">Sync now</button><button type="button" class="btn ghost" id="sbOut">Sign out</button></div>`;
-  }
-  const cfg = sbCfg() || {};
-  return `<b>Cloud sync</b><p class="hint" style="margin:4px 0 10px">Keeps a copy in your Supabase project and lets you use Bayad on more than one device. Run the setup SQL once first.</p>
-    ${field("Supabase project URL", `<input id="sbUrl" type="url" autocomplete="off" value="${esc(cfg.url||SB_URL_DEFAULT)}">`)}
-    ${field("Anon (public) key", `<input id="sbKey" autocomplete="off" value="${esc(cfg.key||"")}" placeholder="eyJ…">`)}
-    <div class="two">${field("Email", `<input id="sbEmail" type="email" autocomplete="username" value="${esc(cfg.email||"")}">`)}${field("Password", `<input id="sbPw" type="password" autocomplete="current-password">`)}</div>
-    <div class="actions" style="margin-top:0"><button type="button" class="btn primary" id="sbIn">Sign in</button><button type="button" class="btn" id="sbUp">Create account</button></div>`;
+  if (!GATED) return `<b>Account & cloud sync</b><p class="hint" style="margin:4px 0 0">In this preview your data already saves to your Claude account. Sign-in and cloud sync are for the app on your home screen.</p>`;
+  if (!sbUser) return "";
+  const lsy = sbMeta().lastSync;
+  return `<b>Account</b><p class="hint" style="margin:4px 0 10px">Signed in as ${esc(sbUser.email||"")}. ${sbOn() && lsy ? "Last synced "+new Date(lsy).toLocaleString("en-PH",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+". " : ""}Your data syncs to your account when you're online, so it's safe even if you lose this phone.</p>
+    <div class="actions" style="margin-top:0"><button type="button" class="btn" id="sbNow">Sync now</button>${sbAdmin?`<button type="button" class="btn" id="sbUsers">Manage users</button>`:""}<button type="button" class="btn ghost" id="sbOut">Sign out</button></div>`;
 }
 function sbWire(){
   const box = $("#sbBox"); if (!box) return;
   const redraw = () => { box.innerHTML = sbPanel(); sbWire(); };
-  const go = async create => {
-    const url = $("#sbUrl").value.trim(), key = $("#sbKey").value.trim(), email = $("#sbEmail").value.trim(), pw = $("#sbPw").value;
-    if (!url || !key || !email || pw.length < 6){ toast("Fill in all four (password 6+ characters)"); return; }
-    try { await loadSbLib(); } catch(e){ toast("Can't reach the sync service. Check your internet."); return; }
-    try {
-      sb = sbClient(url, key);
-      const r = create ? await sb.auth.signUp({email, password:pw}) : await sb.auth.signInWithPassword({email, password:pw});
-      if (r.error){ toast(r.error.message); return; }
-      try { localStorage.setItem("bayad-sb", JSON.stringify({url, key, email})); } catch(e){}
-      sbUser = r.data.session ? r.data.session.user : null;
-      if (!sbUser){ toast("Check your email to confirm, then sign in"); return; }
-      setSbMeta({dirty:true, localAt:new Date().toISOString()});
-      toast("Signed in. Syncing…"); await sbSync(); redraw(); render();
-    } catch(e){ toast("Sign-in failed. Check the URL and key."); }
+  if ($("#sbNow")) $("#sbNow").onclick = async () => { if (!sb){ toast("Offline. It will sync when you're back online."); return; } await sbSync(); redraw(); toast(sbMeta().dirty ? "Couldn't sync yet" : "Synced"); };
+  if ($("#sbUsers")) $("#sbUsers").onclick = () => usersSheet();
+  if ($("#sbOut")) $("#sbOut").onclick = () => { if (confirm("Sign out of Bayad on this phone? Your data stays in your account.")) signOut(); };
+}
+async function usersSheet(){
+  openSheet("Users", `<p class="hint" style="margin:0 0 12px">People who registered for Bayad. Approve someone to let them in. Each person only ever sees their own data.</p><div id="usrList"><p class="sub">Loading…</p></div>`, "Done", ()=>{});
+  const box = $("#usrList");
+  const draw = async () => {
+    const { data, error } = await sb.from("bayad_users").select("user_id,email,approved,is_admin,requested_at").order("requested_at", {ascending:false});
+    if (error || !data){ box.innerHTML = `<p class="sub">Couldn't load users. Check your internet.</p>`; return; }
+    data.sort((a,b) => (a.approved === b.approved ? 0 : a.approved ? 1 : -1));
+    const waiting = data.filter(u => !u.approved).length;
+    box.innerHTML = (waiting ? `<p class="sub" style="margin:0 0 8px">${waiting} waiting for approval.</p>` : "") + `<div class="list">` + data.map(u => {
+      const me = u.user_id === sbUser.id;
+      const btn = me ? "" : u.approved
+        ? `<button type="button" class="btn small" data-uid="${esc(u.user_id)}" data-ap="0">Remove access</button>`
+        : `<button type="button" class="btn small primary" data-uid="${esc(u.user_id)}" data-ap="1">Approve</button>`;
+      return `<div class="row"><div class="grow"><div class="t">${esc(u.email || "(no email)")}${u.is_admin?'<span class="tag">owner</span>':""}</div><div class="d">${u.approved?"Approved":"Waiting"} · registered ${fmtDate(ymd(new Date(u.requested_at)))}</div></div>${btn}</div>`;
+    }).join("") + `</div>`;
+    box.querySelectorAll("[data-uid]").forEach(b => b.onclick = async () => {
+      const ap = b.dataset.ap === "1";
+      if (!ap && !confirm("Remove this person's access? They won't be able to open their data until you approve them again.")) return;
+      b.disabled = true;
+      const r = await sb.from("bayad_users").update({approved: ap}).eq("user_id", b.dataset.uid);
+      toast(r.error ? "Couldn't update. Try again." : ap ? "Approved" : "Access removed");
+      draw();
+    });
   };
-  if ($("#sbIn")) $("#sbIn").onclick = () => go(false);
-  if ($("#sbUp")) $("#sbUp").onclick = () => go(true);
-  if ($("#sbNow")) $("#sbNow").onclick = async () => { await sbSync(); redraw(); toast(sbMeta().dirty ? "Couldn't sync yet" : "Synced"); };
-  if ($("#sbOut")) $("#sbOut").onclick = async () => {
-    if (!confirm("Sign out of cloud sync? Your data stays on this phone.")) return;
-    try { await sb.auth.signOut(); } catch(e){}
-    sbUser = null; sb = null;
-    try { localStorage.removeItem("bayad-sbmeta"); const c = sbCfg(); if (c){ delete c.email; localStorage.setItem("bayad-sb", JSON.stringify({url:c.url, key:c.key, off:true})); } } catch(e){}
-    setSync("device"); redraw(); render(); toast("Signed out");
-  };
+  draw();
 }
 
 render();
 initCloud();
 sbInit();
 document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState === "visible") sbSync(); });
-window.addEventListener("online", ()=>sbSync());
+window.addEventListener("online", ()=>{ if (GATED && (!sb || gate === "error")) sbInit(); else sbSync(); });
 /* ---------- auto-update: upload a new index.html to GitHub and the phone picks it up ---------- */
-const APP_VERSION = "2.5";
+const APP_VERSION = "2.6";
 let swReg = null;
 if ("serviceWorker" in navigator) window.addEventListener("load", ()=>navigator.serviceWorker.register("sw.js").then(r=>{ swReg = r; }).catch(()=>{}));
 async function checkForUpdate(){
