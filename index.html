@@ -189,13 +189,18 @@ dialog h3{font:600 20px var(--display);margin:0 0 14px}
 .mrow:first-child{border-top:0}
 .mrow .bar{margin:0}
 body.gated nav.tabs,body.gated .hdr-r{display:none}
+.bell{position:relative;border:0;background:none;color:var(--ink);padding:6px;border-radius:8px;display:inline-flex}
+.bell svg{width:22px;height:22px}
+.bell .cnt{position:absolute;top:0;right:0;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--danger);color:#fff;font:700 11px/17px var(--body);text-align:center}
+.reqbanner{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.reqbanner .btn{background:var(--accent-ink);color:var(--accent);border-color:var(--accent-ink)}
 .auth{max-width:420px;margin:8px auto 0}
 .auth .flow{padding:18px}
 .autherr{margin:0 0 12px;font-size:14px;color:var(--danger);font-weight:600}
 .authinfo{margin:0 0 12px;font-size:14px;color:var(--accent);font-weight:600}
 .secrow{border-top:1px solid var(--line);margin:16px 0 0;padding-top:14px}
 </style>
-<meta name="bayad-version" content="2.6">
+<meta name="bayad-version" content="2.7">
 <meta name="theme-color" content="#2F6B4A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -207,7 +212,7 @@ body.gated nav.tabs,body.gated .hdr-r{display:none}
 </head>
 <body>
 <div class="wrap">
-  <header class="top"><h1><span aria-hidden="true" style="font-size:.9em;margin-right:6px">🐷</span>Bayad<span class="ver" id="ver">v2.6</span></h1><div class="hdr-r"><span class="sync" id="sync">Saved on this phone</span><button class="btn small ghost" data-act="backup">Backup</button></div></header>
+  <header class="top"><h1><span aria-hidden="true" style="font-size:.9em;margin-right:6px">🐷</span>Bayad<span class="ver" id="ver">v2.7</span></h1><div class="hdr-r"><button class="bell" id="bell" type="button" data-act="requests" aria-label="Registration requests" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="cnt" id="bellCnt" hidden></span></button><span class="sync" id="sync">Saved on this phone</span><button class="btn small ghost" data-act="backup">Backup</button></div></header>
   <main id="main"></main>
 </div>
 <nav class="tabs" aria-label="Sections"><div class="in">
@@ -572,7 +577,7 @@ function viewHome(){
   const spent = S.expenses.filter(e=>e.date.startsWith(month)).reduce((a,e)=>a+Number(e.amount),0);
   const monthEnd = month+"-"+pad(dim(+month.slice(0,4), +month.slice(5)-1));
   const leftThisMonth = schedule(monthEnd,false).filter(x=>x.due.startsWith(month) || x.due < t).reduce((a,x)=>a+Number(x.b.amount),0);
-  let h = backupBanner();
+  let h = reqBanner() + backupBanner();
   const group = next ? up.filter(x => next.due < t ? x.due < t : x.due === next.due) : [];
   if (group.length > 1){
     const over = next.due < t;
@@ -987,6 +992,7 @@ function viewWork(){
 function render(){
   document.body.classList.toggle("gated", gate !== "ok");
   if (gate !== "ok"){ $("#main").innerHTML = viewGate(); wireGate(); return; }
+  const bell = $("#bell"); if (bell){ bell.hidden = !sbAdmin; const c = $("#bellCnt"); c.hidden = !pendingReqs.length; c.textContent = pendingReqs.length; bell.setAttribute("aria-label", pendingReqs.length ? pendingReqs.length+" registration requests" : "Registration requests"); }
   const v = {home:viewHome, exp:viewExp, bills:viewBills, money:viewMoney, owed:viewOwed, work:viewWork}[tab];
   $("#main").innerHTML = v();
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-current", b.dataset.v===tab?"page":"false"));
@@ -1112,6 +1118,7 @@ const A = {
   },
   balance: () => balanceSheet(),
   backupNow: () => doBackup(),
+  requests: () => { if (sbAdmin) usersSheet(!!pendingReqs.length); },
   snoozeBackup: () => { try { localStorage.setItem("bayad-bksnooze", addDays(TODAY(),3)); } catch(e){} render(); },
   quickAdd: d => {
     const q = S.quick.find(x=>x.id===d.id); if (!q) return;
@@ -1315,7 +1322,8 @@ const SB_KEY = "sb_publishable_FbdUFcEgMTAbpBt_blrfgw_GNIXxoSU"; // publishable 
 const SB_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js";
 const GATED = !window.claude; // the Claude preview is private to its owner, so it skips sign-in
 let gate = GATED ? "loading" : "ok", gateMsg = "", gateInfo = false, authMode = "in", authEmail = "";
-let sb = null, sbUser = null, sbApproved = false, sbAdmin = false, sbBusy = false, sbTimer = null;
+let sb = null, sbUser = null, sbApproved = false, sbAdmin = false, sbDeclined = false, sbBusy = false, sbTimer = null;
+let pendingReqs = [];
 const ls = {
   get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
   set(k,v){ try { localStorage.setItem(k, v); } catch(e){} },
@@ -1352,7 +1360,7 @@ function loadUserData(){
   expCut = null; tab = "home";
 }
 async function checkAccess(){
-  const { data, error } = await sb.from("bayad_users").select("approved,is_admin").eq("user_id", sbUser.id).maybeSingle();
+  const { data, error } = await sb.from("bayad_users").select("*").eq("user_id", sbUser.id).maybeSingle();
   if (error) throw error;
   if (data) return data;
   const r = await sb.from("bayad_users").insert({user_id: sbUser.id, email: sbUser.email});
@@ -1374,11 +1382,11 @@ async function enter(user){
     acc = lsJSON("bayad-access:" + user.id);
     if (!acc){ gate = "error"; gateMsg = "Couldn't check your account. Check your internet and try again."; render(); return; }
   }
-  sbApproved = !!acc.approved; sbAdmin = !!acc.is_admin;
+  sbApproved = !!acc.approved; sbAdmin = !!acc.is_admin; sbDeclined = !!acc.declined && !acc.approved;
   ls.set("bayad-lastuser", JSON.stringify(sbUser));
   gate = sbApproved ? "ok" : "pending"; gateMsg = "";
   render();
-  if (sbApproved){ sbSync(); setTimeout(maybePromptPay, 800); }
+  if (sbApproved){ sbSync(); setTimeout(maybePromptPay, 800); if (sbAdmin) refreshRequests(true); }
 }
 async function sbInit(){
   if (!GATED) return;
@@ -1444,7 +1452,9 @@ function viewGate(){
   const note = gateMsg ? `<p class="${gateInfo?"authinfo":"autherr"}" role="alert">${esc(gateMsg)}</p>` : "";
   if (gate === "loading") return `<div class="auth">${logo}<p class="sub" style="text-align:center">Checking your account…</p></div>`;
   if (gate === "error") return `<div class="auth">${logo}<div class="flow"><p style="margin:0 0 12px">${esc(gateMsg)}</p><button class="btn primary" type="button" id="gRetry">Try again</button></div></div>`;
-  if (gate === "pending") return `<div class="auth">${logo}<div class="flow"><b>Waiting for approval</b><p class="sub" style="margin:6px 0 14px">You're registered as ${esc(sbUser.email)}. The owner of this app has to approve your account before you can use it. Check back later.</p><div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="gCheck">Check again</button><button class="btn ghost" type="button" id="gOut">Sign out</button></div></div></div>`;
+  if (gate === "pending") return `<div class="auth">${logo}<div class="flow"><b>${sbDeclined?"Request declined":"Waiting for approval"}</b><p class="sub" style="margin:6px 0 14px">${sbDeclined
+      ? `Your request to use Bayad as ${esc(sbUser.email)} was declined. If you think this is a mistake, contact the owner.`
+      : `You're registered as ${esc(sbUser.email)}. The owner of this app has to approve your account before you can use it. Check back later.`}</p><div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="gCheck">Check again</button><button class="btn ghost" type="button" id="gOut">Sign out</button></div></div></div>`;
   if (gate === "reset") return `<div class="auth">${logo}<div class="flow"><b>Set a new password</b><form id="resetForm" novalidate style="margin-top:12px">${note}
       ${field("New password", `<input id="auNew" type="password" autocomplete="new-password" minlength="6" required>`)}
       <button class="btn primary" type="submit" style="width:100%">Save password</button></form></div></div>`;
@@ -1480,7 +1490,7 @@ async function doAuth(){
 }
 async function signOut(){
   try { if (sb) await sb.auth.signOut({scope:"local"}); } catch(e){}
-  sbUser = null; sbApproved = false; sbAdmin = false; S = normalize({}); ls.del("bayad-lastuser");
+  sbUser = null; sbApproved = false; sbAdmin = false; sbDeclined = false; pendingReqs = []; S = normalize({}); ls.del("bayad-lastuser");
   gate = "signin"; gateMsg = ""; authMode = "in"; setSync("device");
   if ($("#sheet").open) $("#sheet").close();
   render();
@@ -1522,28 +1532,60 @@ function sbWire(){
   if ($("#sbUsers")) $("#sbUsers").onclick = () => usersSheet();
   if ($("#sbOut")) $("#sbOut").onclick = () => { if (confirm("Sign out of Bayad on this phone? Your data stays in your account.")) signOut(); };
 }
-async function usersSheet(){
-  openSheet("Users", `<p class="hint" style="margin:0 0 12px">People who registered for Bayad. Approve someone to let them in. Each person only ever sees their own data.</p><div id="usrList"><p class="sub">Loading…</p></div>`, "Done", ()=>{});
+function reqBanner(){
+  if (!sbAdmin || !pendingReqs.length) return "";
+  const n = pendingReqs.length;
+  const who = n === 1 ? esc(pendingReqs[0].email || "Someone") + " wants" : n + " people want";
+  return `<div class="banner reqbanner" role="status"><span>${who} to use Bayad.</span><span class="btns"><button class="btn small" data-act="requests">Review</button></span></div>`;
+}
+// Owner only: who is waiting. With pop=true, new requests since last look open the review screen by themselves.
+async function refreshRequests(pop){
+  if (!sbAdmin || !sb || !navigator.onLine) return;
+  const { data, error } = await sb.from("bayad_users").select("*").eq("approved", false);
+  if (error || !data) return;
+  const before = pendingReqs.map(u=>u.user_id).join();
+  pendingReqs = data.filter(u => !u.approved && !u.declined && u.user_id !== sbUser.id).sort((a,b)=>String(a.requested_at).localeCompare(String(b.requested_at)));
+  if (pendingReqs.map(u=>u.user_id).join() !== before && gate === "ok") render();
+  if (!pop) return;
+  const seen = lsJSON("bayad-seenreq") || [];
+  const fresh = pendingReqs.filter(u => !seen.includes(u.user_id));
+  if (fresh.length && gate === "ok" && !$("#sheet").open){
+    ls.set("bayad-seenreq", JSON.stringify([...new Set([...seen, ...fresh.map(u=>u.user_id)])]));
+    usersSheet(true);
+  }
+}
+async function setAccess(uid, vals){
+  const r = await sb.from("bayad_users").update(vals).eq("user_id", uid);
+  if (r.error){ toast(/declined/i.test(r.error.message||"") ? "Run the latest setup SQL in Supabase first" : "Couldn't update. Try again."); return false; }
+  return true;
+}
+async function usersSheet(isNew){
+  openSheet(isNew ? "New registration" : "Users", `<p class="hint" style="margin:0 0 12px">${isNew
+      ? "Someone registered for Bayad and is waiting for you. Approve to let them in, or decline."
+      : "Approve someone to let them in. Each person only ever sees their own data."}</p><div id="usrList"><p class="sub">Loading…</p></div>`, "Done", ()=>{});
   const box = $("#usrList");
+  const row = (u, btns, status) => `<div class="row"><div class="grow"><div class="t">${esc(u.email || "(no email)")}${u.is_admin?'<span class="tag">owner</span>':""}</div><div class="d">${status} · registered ${fmtDate(ymd(new Date(u.requested_at)))}</div></div><div class="btns">${btns}</div></div>`;
+  const b = (uid, act, label, cls) => `<button type="button" class="btn small ${cls||""}" data-uid="${esc(uid)}" data-do="${act}">${label}</button>`;
   const draw = async () => {
-    const { data, error } = await sb.from("bayad_users").select("user_id,email,approved,is_admin,requested_at").order("requested_at", {ascending:false});
+    const { data, error } = await sb.from("bayad_users").select("*").order("requested_at", {ascending:false});
     if (error || !data){ box.innerHTML = `<p class="sub">Couldn't load users. Check your internet.</p>`; return; }
-    data.sort((a,b) => (a.approved === b.approved ? 0 : a.approved ? 1 : -1));
-    const waiting = data.filter(u => !u.approved).length;
-    box.innerHTML = (waiting ? `<p class="sub" style="margin:0 0 8px">${waiting} waiting for approval.</p>` : "") + `<div class="list">` + data.map(u => {
-      const me = u.user_id === sbUser.id;
-      const btn = me ? "" : u.approved
-        ? `<button type="button" class="btn small" data-uid="${esc(u.user_id)}" data-ap="0">Remove access</button>`
-        : `<button type="button" class="btn small primary" data-uid="${esc(u.user_id)}" data-ap="1">Approve</button>`;
-      return `<div class="row"><div class="grow"><div class="t">${esc(u.email || "(no email)")}${u.is_admin?'<span class="tag">owner</span>':""}</div><div class="d">${u.approved?"Approved":"Waiting"} · registered ${fmtDate(ymd(new Date(u.requested_at)))}</div></div>${btn}</div>`;
-    }).join("") + `</div>`;
-    box.querySelectorAll("[data-uid]").forEach(b => b.onclick = async () => {
-      const ap = b.dataset.ap === "1";
-      if (!ap && !confirm("Remove this person's access? They won't be able to open their data until you approve them again.")) return;
-      b.disabled = true;
-      const r = await sb.from("bayad_users").update({approved: ap}).eq("user_id", b.dataset.uid);
-      toast(r.error ? "Couldn't update. Try again." : ap ? "Approved" : "Access removed");
-      draw();
+    const waiting = data.filter(u => !u.approved && !u.declined), ok = data.filter(u => u.approved), no = data.filter(u => !u.approved && u.declined);
+    let html = `<b style="display:block;margin:0 0 6px">Waiting (${waiting.length})</b>` + (waiting.length
+      ? `<div class="list">${waiting.map(u => row(u, b(u.user_id,"approve","Approve","primary") + b(u.user_id,"decline","Decline"), "Waiting")).join("")}</div>`
+      : `<div class="list"><div class="empty-note">No one is waiting.</div></div>`);
+    if (!isNew){
+      html += `<b style="display:block;margin:14px 0 6px">Approved (${ok.length})</b><div class="list">${ok.map(u => row(u, u.user_id === sbUser.id ? "" : b(u.user_id,"remove","Remove access"), u.user_id === sbUser.id ? "You" : "Approved")).join("")}</div>`;
+      if (no.length) html += `<b style="display:block;margin:14px 0 6px">Declined (${no.length})</b><div class="list">${no.map(u => row(u, b(u.user_id,"approve","Approve"), "Declined")).join("")}</div>`;
+    } else html += `<p style="margin:12px 0 0"><button type="button" class="btn small ghost" id="allUsers">See all users</button></p>`;
+    box.innerHTML = html;
+    const all = $("#allUsers"); if (all) all.onclick = () => usersSheet(false);
+    box.querySelectorAll("[data-uid]").forEach(x => x.onclick = async () => {
+      const act = x.dataset.do, uid = x.dataset.uid;
+      if (act === "remove" && !confirm("Remove this person's access? They keep their data but can't open Bayad until you approve them again.")) return;
+      x.disabled = true;
+      const vals = act === "approve" ? {approved:true, declined:false} : act === "decline" ? {approved:false, declined:true} : {approved:false};
+      if (await setAccess(uid, vals)) toast(act === "approve" ? "Approved" : act === "decline" ? "Declined" : "Access removed");
+      await refreshRequests(false); draw();
     });
   };
   draw();
@@ -1552,10 +1594,11 @@ async function usersSheet(){
 render();
 initCloud();
 sbInit();
-document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState === "visible") sbSync(); });
+document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState === "visible"){ sbSync(); refreshRequests(true); } });
+setInterval(()=>refreshRequests(true), 5*60*1000);
 window.addEventListener("online", ()=>{ if (GATED && (!sb || gate === "error")) sbInit(); else sbSync(); });
 /* ---------- auto-update: upload a new index.html to GitHub and the phone picks it up ---------- */
-const APP_VERSION = "2.6";
+const APP_VERSION = "2.7";
 let swReg = null;
 if ("serviceWorker" in navigator) window.addEventListener("load", ()=>navigator.serviceWorker.register("sw.js").then(r=>{ swReg = r; }).catch(()=>{}));
 async function checkForUpdate(){
