@@ -7,14 +7,14 @@
 <meta name="claude:search" content="A personal expense and bills tracker in Philippine pesos with paydays on the 5th and 20th. Log expenses, schedule bills and loans, track accounts, credit cards, savings goals and category budgets, and keep a separate work fund and a list of people who owe you. A phone-first budgeting app or money manager.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#EDF1EA; --surface:#F9FBF7; --ink:#1D3327; --muted:#5C7064; --line:#CAD5CB;
-  --accent:#2F6B4A; --accent-ink:#F4F8F2; --brass:#94661C; --brass-bg:#F3E8D2; --brass-line:#DCC49A;
-  --danger:#AE3F2B; --danger-bg:#F6E1DB; --ok:#2F7A4F;
-  --display:"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
-  --body:"Public Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --bg:#FFFFFF; --surface:#FFFFFF; --ink:#111111; --muted:#5A5F5C; --line:#E3E5E4;
+  --accent:#111111; --accent-ink:#FFFFFF; --brass:#94661C; --brass-bg:#F3E8D2; --brass-line:#DCC49A;
+  --danger:#C0392B; --danger-bg:#FBE3DF; --ok:#1D7A48; --mint:#B8F5D0; --mint-ink:#0D2A1C;
+  --display:"Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body:"Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   color-scheme: light;
   box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px);
@@ -22,15 +22,15 @@
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --bg:#0F1C16; --surface:#162820; --ink:#E3ECE5; --muted:#92A79A; --line:#284437;
-    --accent:#72B48E; --accent-ink:#0F1C16; --brass:#DBA852; --brass-bg:#2A2416; --brass-line:#4A3D22;
-    --danger:#E57A63; --danger-bg:#3A1F19; --ok:#72B48E; color-scheme: dark;
+    --bg:#0F1110; --surface:#171A19; --ink:#F1F3F2; --muted:#A2A9A5; --line:#2C312E;
+    --accent:#F1F3F2; --accent-ink:#0F1110; --brass:#DBA852; --brass-bg:#2A2416; --brass-line:#4A3D22;
+    --danger:#FF7B68; --danger-bg:#3A1F19; --ok:#7FD8A5; --mint:#B8F5D0; --mint-ink:#0D2A1C; color-scheme: dark;
   }
 }
 :root[data-theme="dark"]{
-  --bg:#0F1C16; --surface:#162820; --ink:#E3ECE5; --muted:#92A79A; --line:#284437;
-  --accent:#72B48E; --accent-ink:#0F1C16; --brass:#DBA852; --brass-bg:#2A2416; --brass-line:#4A3D22;
-  --danger:#E57A63; --danger-bg:#3A1F19; --ok:#72B48E; color-scheme: dark;
+  --bg:#0F1110; --surface:#171A19; --ink:#F1F3F2; --muted:#A2A9A5; --line:#2C312E;
+  --accent:#F1F3F2; --accent-ink:#0F1110; --brass:#DBA852; --brass-bg:#2A2416; --brass-line:#4A3D22;
+  --danger:#FF7B68; --danger-bg:#3A1F19; --ok:#7FD8A5; --mint:#B8F5D0; --mint-ink:#0D2A1C; color-scheme: dark;
 }
 *,*::before,*::after{box-sizing:border-box}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -199,9 +199,53 @@ body.gated nav.tabs,body.gated .hdr-r{display:none}
 .autherr{margin:0 0 12px;font-size:14px;color:var(--danger);font-weight:600}
 .authinfo{margin:0 0 12px;font-size:14px;color:var(--accent);font-weight:600}
 .secrow{border-top:1px solid var(--line);margin:16px 0 0;padding-top:14px}
+/* ---- Mint slab look (v2.8) ---- */
+header.top h1{font:700 24px/1 var(--display);letter-spacing:-.03em}
+h2{font:700 18px/1.2 var(--display);letter-spacing:-.01em}
+dialog h3,.stat b{font-family:var(--display)}
+.ver{background:var(--mint);color:var(--mint-ink);border-color:transparent}
+.slab{background:var(--mint);color:var(--mint-ink);border-radius:16px;padding:18px 18px 16px;margin-top:12px}
+.slab-top{font-size:13px;font-weight:600}
+.slab-lbl{font-size:14px;margin-top:6px}
+.slab-big{font:700 52px/1.02 var(--display);letter-spacing:-.03em;margin-top:2px;overflow-wrap:anywhere}
+.slab-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px;font-size:12px}
+.slab-stats span{display:block;opacity:.75}
+.slab-stats b{font-size:15px;font-weight:600}
+.slab .foot{font-size:13px;margin-top:10px}
+.slab .btn.ghost{color:var(--mint-ink);text-decoration:underline}
+.slab .neg{color:#A3261B}
+.slab-detail{margin-top:10px}
+.stub{background:var(--surface);color:var(--ink);border:1.5px solid var(--ink);border-radius:14px}
+.stub::before,.stub::after{display:none}
+.stub .r{border-left:1.5px dashed var(--line)}
+.stub .amt{font-family:var(--display)}
+.stub .when{opacity:1;color:var(--muted)}
+.stub button{background:var(--accent);color:var(--accent-ink);border-radius:10px;padding:9px 14px}
+.stub.over{background:var(--danger);color:#fff;border-color:var(--danger)}
+.stub.over .when{color:#fff;opacity:.9}
+.stub.over button{background:#fff;color:#8E2418}
+.stub.multi .hd{border-bottom:1.5px dashed var(--line)}
+.stub.multi .it{border-bottom:1px solid var(--line)}
+.stub.over.multi .hd,.stub.over.multi .it{border-color:rgba(255,255,255,.35)}
+.stub.empty{border-color:var(--line)}
+.btn{border:1.5px solid var(--ink);border-radius:10px}
+.btn.ghost{border-color:transparent}
+.btn.danger{border-color:var(--danger)}
+.qchip{border:1.5px solid var(--ink)}
+.qchip.edit{border-color:var(--line)}
+.list,.flow{border-radius:14px}
+.toggle{border:1.5px solid var(--ink)}
+nav.tabs{border-top:1.5px solid var(--ink)}
+nav.tabs button[aria-current="page"]{color:var(--ink);font-weight:700}
+.reqbanner .btn{border-color:var(--accent-ink)}
+.bell[hidden],.bell .cnt[hidden]{display:none}
+header.top{align-items:center;gap:8px}
+header.top h1{white-space:nowrap}
+.sync{line-height:1.25;text-align:right;max-width:96px}
 </style>
-<meta name="bayad-version" content="2.7">
-<meta name="theme-color" content="#2F6B4A">
+<meta name="bayad-version" content="2.8">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1110" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -212,7 +256,7 @@ body.gated nav.tabs,body.gated .hdr-r{display:none}
 </head>
 <body>
 <div class="wrap">
-  <header class="top"><h1><span aria-hidden="true" style="font-size:.9em;margin-right:6px">🐷</span>Bayad<span class="ver" id="ver">v2.7</span></h1><div class="hdr-r"><button class="bell" id="bell" type="button" data-act="requests" aria-label="Registration requests" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="cnt" id="bellCnt" hidden></span></button><span class="sync" id="sync">Saved on this phone</span><button class="btn small ghost" data-act="backup">Backup</button></div></header>
+  <header class="top"><h1><span aria-hidden="true" style="font-size:.9em;margin-right:6px">🐷</span>Bayad<span class="ver" id="ver">v2.8</span></h1><div class="hdr-r"><button class="bell" id="bell" type="button" data-act="requests" aria-label="Registration requests" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="cnt" id="bellCnt" hidden></span></button><span class="sync" id="sync">Saved on this phone</span><button class="btn small ghost" data-act="backup">Backup</button></div></header>
   <main id="main"></main>
 </div>
 <nav class="tabs" aria-label="Sections"><div class="in">
@@ -516,11 +560,17 @@ function flowCard(){
   rows += `<div class="fl"><span>Bills still due${f.dueN?" ("+f.dueN+")":""}</span><b class="num">−${peso(f.due)}</b></div>`;
   if (f.setAside) rows += `<div class="fl"><span>Set aside for goals</span><b class="num">−${peso(f.setAside)}</b></div>`;
   if (f.cardOwed) rows += `<div class="fl"><span>Credit card to pay</span><b class="num">−${peso(f.cardOwed)}</b></div>`;
-  return `<div class="head"><h2>${started?"This cutoff":"First cutoff"}</h2><button class="btn small ghost" data-act="salary">Edit salary</button></div>
-  <div class="flow"><div class="top">${payLabel(p)}, ${rangeLabel(p)}</div>
+  const short = v => m(v).replace(/\.00$/, "");
+  return `<section class="slab" aria-label="This cutoff">
+    <div class="slab-top">${payLabel(p)} · ${rangeLabel(p)}</div>
+    <div class="slab-lbl">Left after bills</div>
+    <div class="slab-big num ${f.left<0?"neg":""}">${short(f.left)}</div>
+    <div class="slab-stats"><div><span>On hand</span><b class="num">${short(f.onHand)}</b></div><div><span>Bills due</span><b class="num">${short(f.due)}</b></div><div><span>${started?"Next pay":"Starts"}</span><b>${fmtDate(started?np.start:p.start)}</b></div></div>
+  </section>
+  <div class="head"><h2>${started?"This cutoff":"First cutoff"}</h2><button class="btn small ghost" data-act="salary">Edit salary</button></div>
+  <div class="flow slab-detail"><div class="top">${payLabel(p)}, ${rangeLabel(p)}</div>
     ${rows}
     <div class="fl total"><span>Left after bills</span><b class="num ${f.left<0?"neg":""}">${m(f.left)}</b></div>
-    <div class="bar"><i style="width:${used}%;${f.left<0?"background:var(--danger)":""}"></i></div>
     <div class="actions"><button class="btn small primary" data-act="balance">Update balance</button><button class="btn small" data-act="adjustPay" data-start="${p.start}">Adjust this pay</button></div>
     <div class="foot">${started ? `Next payday ${fmtDate(np.start)}, ${days===1?"tomorrow":"in "+days+" days"}.` : `Tracking starts with your ${fmtDate(p.start)} pay, ${daysBetween(t,p.start)===1?"tomorrow":"in "+daysBetween(t,p.start)+" days"}.`}</div>
   </div>
@@ -814,7 +864,7 @@ function viewMoney(){
   const onHand = cash.reduce((s,a)=>s+bal[a.id],0);
   const m = v => `${v<0?"−":""}${peso(Math.abs(v))}`;
   let h = `<div class="head"><h2>Accounts</h2><span class="btns"><button class="btn small" data-act="transfer" ${multiAcct()?"":"disabled"}>Move money</button><button class="btn small primary" data-act="addAcct">Add</button></span></div>`;
-  h += `<div class="flow"><div class="top">Money on hand, all accounts</div><div class="fl total" style="border:0;margin:0;padding:0"><b class="num ${onHand<0?"neg":""}">${m(onHand)}</b></div>
+  h += `<div class="slab" style="margin-top:0"><div class="slab-lbl" style="margin-top:0">Money on hand, all accounts</div><div class="slab-big num ${onHand<0?"neg":""}" style="font-size:44px">${m(onHand).replace(/\.00$/,"")}</div>
     <div class="foot">${c?`Last balance check ${fmtDate(c.date)}.`:"Tap Update balance to set what's in each account."} <button class="btn small ghost" style="padding:2px 4px" data-act="balance">Update balance</button></div></div>`;
   h += `<div class="list" style="margin-top:10px">`+cash.concat(cards).map(a=>{
     const v = bal[a.id], card = a.kind==="card";
@@ -1598,7 +1648,7 @@ document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState
 setInterval(()=>refreshRequests(true), 5*60*1000);
 window.addEventListener("online", ()=>{ if (GATED && (!sb || gate === "error")) sbInit(); else sbSync(); });
 /* ---------- auto-update: upload a new index.html to GitHub and the phone picks it up ---------- */
-const APP_VERSION = "2.7";
+const APP_VERSION = "2.8";
 let swReg = null;
 if ("serviceWorker" in navigator) window.addEventListener("load", ()=>navigator.serviceWorker.register("sw.js").then(r=>{ swReg = r; }).catch(()=>{}));
 async function checkForUpdate(){
