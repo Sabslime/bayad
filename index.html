@@ -277,11 +277,13 @@ nav.tabs{border-top:1.5px solid var(--ink)}
 nav.tabs button[aria-current="page"]{color:var(--ink);font-weight:700}
 .reqbanner .btn{border-color:var(--accent-ink)}
 .bell[hidden],.bell .cnt[hidden]{display:none}
+.two>*{min-width:0}
+.field input,.field select{min-width:0;max-width:100%}
 header.top{align-items:center;gap:8px}
 header.top h1{white-space:nowrap}
 .sync{line-height:1.25;text-align:right;max-width:96px}
 </style>
-<meta name="bayad-version" content="3.1">
+<meta name="bayad-version" content="3.2">
 <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0F1110" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -294,7 +296,7 @@ header.top h1{white-space:nowrap}
 </head>
 <body>
 <div class="wrap">
-  <header class="top"><h1><span aria-hidden="true" style="font-size:.9em;margin-right:6px">🐷</span>Bayad<span class="ver" id="ver">v3.1</span></h1><div class="hdr-r"><button class="bell" id="bell" type="button" data-act="requests" aria-label="Registration requests" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="cnt" id="bellCnt" hidden></span></button><span class="sync" id="sync">Saved on this phone</span><button class="btn small ghost" data-act="backup">Backup</button></div></header>
+  <header class="top"><h1><span aria-hidden="true" style="font-size:.9em;margin-right:6px">🐷</span>Bayad<span class="ver" id="ver">v3.2</span></h1><div class="hdr-r"><button class="bell" id="bell" type="button" data-act="requests" aria-label="Registration requests" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="cnt" id="bellCnt" hidden></span></button><span class="sync" id="sync">Saved on this phone</span><button class="btn small ghost" data-act="backup">Backup</button></div></header>
   <main id="main"></main>
 </div>
 <nav class="tabs" aria-label="Sections"><div class="in">
@@ -658,8 +660,14 @@ function catIcon(c, small){
   return `<span class="ci${small?" sm":""}" style="background:color-mix(in srgb, ${catColor(c)} 24%, var(--surface))" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${CAT_ICON[c] || CAT_ICON.Other}</svg></span>`;
 }
 /* ---------- credit cards: name and bank only, never card numbers ---------- */
-const BANKS = [["bdo","BDO","BDO"],["bpi","BPI","BPI"],["metrobank","Metrobank","MB"],["securitybank","Security Bank","SB"],["rcbc","RCBC","RCBC"],["unionbank","UnionBank","UB"],["eastwest","EastWest","EW"],["pnb","PNB","PNB"],["chinabank","China Bank","CBC"],["aub","AUB","AUB"],["hsbc","HSBC","HSBC"],["maybank","Maybank","MAY"],["landbank","Landbank","LBP"],["other","Other bank","CARD"]];
-const bankOf = k => BANKS.find(b => b[0] === k) || BANKS[BANKS.length - 1];
+const BANKS = [["bdo","BDO","BDO"],["bpi","BPI","BPI"],["metrobank","Metrobank","MB"],["securitybank","Security Bank","SB"],["rcbc","RCBC","RCBC"],["unionbank","UnionBank","UB"],["eastwest","EastWest","EW"],["pnb","PNB","PNB"],["chinabank","China Bank","CBC"],["aub","AUB","AUB"],["hsbc","HSBC","HSBC"],["maya","Maya","MAYA"],["landbank","Landbank","LBP"],["other","Other bank","CARD"]];
+const bankOf = k => BANKS.find(b => b[0] === (k === "maybank" ? "maya" : k)) || BANKS[BANKS.length - 1];
+// The next date (today or later) that falls on this day of the month; the 31st becomes a short month's last day.
+function nextDay(day){
+  const t = TODAY(), d = parse(t);
+  for (let k = 0; k < 2; k++){ const y = d.getFullYear(), m = d.getMonth() + k, s = ymd(new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()))); if (s >= t) return s; }
+  return t;
+}
 const bankBadge = k => `<span class="bankb" title="${esc(bankOf(k)[1])}">${esc(bankOf(k)[2])}</span>`;
 const cardsList = () => S.accounts.filter(a => a.kind === "card");
 function cardInfo(a){
@@ -1109,7 +1117,7 @@ function viewCards(){
       <div class="cc-owed num">${pesoR(i.owed)}</div>
       <div class="cc-sub">${i.limit ? `owed of ${pesoR(i.limit)} limit` : "owed, no limit set"}</div>
       ${i.limit ? `<div class="bar"><i class="${i.level}" style="width:${Math.min(100, i.pct)}%"></i></div>` : ""}
-      <div class="cc-foot">${i.limit ? (i.avail >= 0 ? `${pesoR(i.avail)} available` : `<span class="up">Over limit by ${pesoR(-i.avail)}</span>`) : ""}${i.limit && a.due ? " · " : ""}${a.due ? "payment due on the " + ordinal(a.due) : ""}</div>
+      <div class="cc-foot">${i.limit ? (i.avail >= 0 ? `${pesoR(i.avail)} available` : `<span class="up">Over limit by ${pesoR(-i.avail)}</span>`) : ""}${i.limit && a.due ? " · " : ""}${a.due ? "payment due " + fmtDate(nextDay(a.due)) : ""}</div>
     </button>`;
   }).join("") + `</div>`;
   // details of the chosen card
@@ -1131,14 +1139,15 @@ function viewCards(){
 function cardSheet(a){
   const isNew = !a, v = a || {name:"", bank:"bpi", limit:"", due:"", stmt:""};
   const owed = a ? Math.max(0, cardOwedOf(a)) : 0;
-  const dayIn = (n, val) => `<input name="${n}" type="number" inputmode="numeric" min="1" max="31" step="1" value="${val||""}" placeholder="optional">`;
+  const dayIn = (n, val) => `<input name="${n}" type="date" value="${val ? nextDay(val) : ""}">`;
   openSheet(isNew ? "Add credit card" : "Edit " + esc(a.name), `<p class="hint" style="margin:0 0 12px">No card number or card details needed, only a name you'll recognize.</p>
     <div class="two">${field("Bank", `<select name="bank">${BANKS.map(([k,l]) => `<option value="${k}" ${v.bank===k?"selected":""}>${l}</option>`).join("")}</select>`)}${field("Card name", `<input name="name" required maxlength="30" value="${esc(v.name)}" placeholder="e.g. BPI Gold">`)}</div>
     <div class="two">${field("Credit limit (₱)", `<input name="limit" type="number" inputmode="decimal" step="0.01" min="0" value="${v.limit||""}" placeholder="e.g. 50000">`)}${field("Owed now (₱)", `<input name="owed" type="number" inputmode="decimal" step="0.01" min="0" value="${a?owed.toFixed(2):""}" placeholder="0.00">`)}</div>
-    <div class="two">${field("Statement closes on (day)", dayIn("stmt", v.stmt))}${field("Payment due on (day)", dayIn("due", v.due))}</div>
+    <div class="two">${field("Statement closes on", dayIn("stmt", v.stmt))}${field("Payment due on", dayIn("due", v.due))}</div>
+    <p class="hint" style="margin-top:-4px">Optional. Pick the next date for each; Bayad repeats it every month.</p>
     <p class="hint">You get a warning on Home and here when a card reaches 80% of its limit.</p>`,
     isNew ? "Add card" : "Save changes", fd => {
-      const cl = x => { const n = Math.round(Number(x)); return n >= 1 && n <= 31 ? n : null; };
+      const cl = x => /^\d{4}-\d{2}-\d{2}$/.test(x || "") ? parse(x).getDate() : null;
       const target = a || {id: uid(), kind: "card"};
       Object.assign(target, {name: fd.name.trim(), kind: "card", bank: fd.bank, limit: Number(fd.limit) || 0, stmt: cl(fd.stmt), due: cl(fd.due), salary: false});
       if (isNew) S.accounts.push(target);
@@ -1942,7 +1951,7 @@ document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState
 setInterval(()=>refreshRequests(true), 5*60*1000);
 window.addEventListener("online", ()=>{ if (GATED && (!sb || gate === "error")) sbInit(); else sbSync(); });
 /* ---------- auto-update: upload a new index.html to GitHub and the phone picks it up ---------- */
-const APP_VERSION = "3.1";
+const APP_VERSION = "3.2";
 let swReg = null;
 if ("serviceWorker" in navigator) window.addEventListener("load", ()=>navigator.serviceWorker.register("sw.js").then(r=>{ swReg = r; }).catch(()=>{}));
 async function checkForUpdate(){
